@@ -31,6 +31,7 @@ Routing is also reverted automatically when the car WiFi drops.
 | Member | Kind | Description |
 |---|---|---|
 | `Start()` | method | Stop usb-moded, prepare the gadget, wait for the car's AOA START, build the FunctionFS accessory gadget. |
+| `StartWithAskIdentity(s identity)` | method | `Start()` showing the car another identity while it waits for AOA START: `native` (same as `Start()`) or `google` ([transport-usb.md](transport-usb.md#ask-identity)). An unknown name emits `Failed`. |
 | `Stop()` | method | Tear down and restore the normal gadget / usb-moded. |
 | `StartRequested(s model, s serial)` | signal | The car sent AOA START. |
 | `Ready(s ffsDir)` | signal | Gadget bound; open `ffsDir` with `UsbFfsTransport`. |

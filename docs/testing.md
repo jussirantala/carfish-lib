@@ -23,6 +23,10 @@ encrypted-PEM imports round trip (and fail with a wrong password or a
 mismatched key), and `IdentityStore` falls back between the imported and the
 generated identity and remembers the one that worked.
 
+`tests/test_usbaskidentity.cpp` (built with `carfish::system`) covers the USB
+ask identity: names, the Google identity, fresh serial numbers per attempt, and
+showing and restoring an identity on a fake configfs gadget directory.
+
 ## Head-unit simulators
 
 Both need Python 3 with `protobuf` and `protoc` (the `.proto` files are

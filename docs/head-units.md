@@ -14,6 +14,7 @@ Status: ✅ confirmed working · 🟡 partly / fix awaiting a car test · ❌ no
 | Hyundai i30N via an AAWireless dongle | 1.0 | wireless (dongle) | ✅ | Same application-level requirements as wired. |
 | Skoda (protocol 1.4) | 1.4 | USB | 🟡 | Ignored a 17 KB service discovery request split into two fragments, pinged, then dropped the link. Control messages are now always one frame (icons re-encoded smaller). |
 | Peugeot 508, NAC Wave 4 (2019) | – | USB | 🟡 | Advertises no Android Auto UUID over Bluetooth: wired only. First USB session worked; reconnects hung in a blocking UDC unbind → timed UDC writes. |
+| Volvo S60, Sensus | 1.4 | USB | 🟡 | Untested in the car with carfish-lib. Sends no AOA request to a MediaTek `0e8d` phone; with the phone shown as Google `18d1:4ee1` "Google" / "Pixel 8" it started AOA within 1 s (seen with hand-written probe scripts, which also reached TLS with a self-signed certificate and service discovery: 800×480@30, media audio 48 kHz stereo). Ignores a serial number after a failed session until the car is switched off. Needs ask identity `google` ([transport-usb.md](transport-usb.md#ask-identity)). |
 | OpenAuto / aasdk / Crankshaft | – | USB, TCP, WPP | – | Accept a self-signed phone certificate. OpenAuto-based WPP reads one message per socket read: space WPP messages (≥ 120 ms). |
 
 ## Behaviour families

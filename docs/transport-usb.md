@@ -50,6 +50,8 @@ Runs in the privileged helper (D-Bus `org.carfish.Usb1`, see
    always unbind / rebind the UDC so the car enumerates afresh. (After one
    failed session the vendor id stayed `0x18d1` until reboot and the car never
    re-handshook; every good start in the logs followed an unbind / rebind.)
+   With the opt-in **ask identity** `google` the phone shows a Google
+   identity here instead (see [Ask identity](#ask-identity)).
 4. **Wait for START**: poll `ACCESSORY_IS_START_REQUESTED` (`ioctl 0x4d07`) on
    `/dev/usb_accessory` for a 0 → 1 edge and read the model string
    (`0x41004d02`), which must be `Android Auto` or
@@ -65,6 +67,37 @@ Runs in the privileged helper (D-Bus `org.carfish.Usb1`, see
 6. Emit `Ready(ffsDir)`.
 7. **Restore** on `Stop()` or unplug: unbind, remove the accessory function,
    restore the vendor / product ids, restart usb-moded.
+
+### Ask identity
+
+What the car sees during the ask phase (`UsbAskIdentity`,
+`include/carfish/system/usbaskidentity.h`):
+
+| Name | Shown to the car | Use |
+|---|---|---|
+| `native` (default) | the phone's own vendor id, product id and strings | every car unless known otherwise |
+| `google` | `18d1:4ee1`, manufacturer `Google`, product `Pixel 8`, a **fresh random serial number** (12 hex digits) per attempt | head units that only send AOA to a Google vendor id |
+
+Why `google` exists: a Volvo S60 (Sensus) read the descriptors of the phone
+as MediaTek `0e8d:0a07` and sent **no** AOA request at all (its Android Auto
+tile stayed grey). Shown as `18d1:4ee1` "Google" / "Pixel 8" with an accessory
+function, the same car sent GET_PROTOCOL, SEND_STRING (`Android`,
+`Android Auto`, version `1.0`) and START within 1 s. (Vendor id and strings
+were changed together, so which of them the car checks is not known.) The same
+car ignored a serial number that had already had a failed session, until the
+car was switched off, hence a new serial number per attempt.
+
+Only the ask phase changes: the decision whether the accessory function must
+be linked is still made on the native vendor id, the other functions are still
+hidden, and the accessory gadget (`18d1:2d00`) keeps the shown strings and
+serial number, as in the Volvo test. `restore()` writes the phone's own ids and
+strings back before usb-moded restarts. The Volvo results above came from
+hand-written probe scripts; this code path is not yet tested in a car
+([head-units.md](head-units.md)).
+
+Choose it per attempt with `UsbGadget::start(UsbAskIdentity::Google)`, over
+D-Bus with `StartWithAskIdentity("google")`, or in an app with
+`UsbGadgetClient::setAskIdentity("google")` before `start()`.
 
 UDC writes are given 5 s: on some kernels an unbind blocks in the kernel, and
 the helper must not hang with it. A worker that does not stop in time is
