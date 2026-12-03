@@ -20,6 +20,13 @@ public:
                              const QString &service = QStringLiteral("org.carfish.Helper"));
     ~UsbGadgetClient() override;
 
+    // Identity shown to the car while the helper waits for AOA START: "native"
+    // (default, the phone's own) or "google" (opt-in for head units that only
+    // start AOA on Google's vendor id; see system/usbaskidentity.h). Set
+    // before start().
+    void setAskIdentity(const QString &identity) { m_askIdentity = identity; }
+    QString askIdentity() const { return m_askIdentity; }
+
     void start(); // begin the AOA wait + gadget switch
     void stop();  // tear down and restore usb-moded
 
@@ -31,6 +38,7 @@ signals:
 
 private:
     QString m_service;
+    QString m_askIdentity;
     bool m_started = false;
 };
 

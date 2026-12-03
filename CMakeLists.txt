@@ -107,8 +107,10 @@ target_link_libraries(carfishlib
 # ------------------------------ carfish::system (the privileged, root side)
 if(CARFISHLIB_SYSTEM)
     add_library(carfishlib_system ${CARFISHLIB_TYPE}
+        include/carfish/system/usbaskidentity.h
         include/carfish/system/usbgadget.h
         include/carfish/system/wifihelper.h
+        src/system/usbaskidentity.cpp
         src/system/usbgadget.cpp
         src/system/wifihelper.cpp
     )

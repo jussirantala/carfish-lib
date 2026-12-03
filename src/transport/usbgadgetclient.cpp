@@ -4,6 +4,7 @@
 #include <QDBusInterface>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
 
 namespace carfish {
 
@@ -35,7 +36,21 @@ void UsbGadgetClient::start()
         return;
     m_started = true;
     QDBusInterface usb(m_service, kPath, kIface, QDBusConnection::systemBus());
-    usb.asyncCall(QStringLiteral("Start"));
+    const QString identity = m_askIdentity.trimmed().toLower();
+    if (identity.isEmpty() || identity == QLatin1String("native")) {
+        usb.asyncCall(QStringLiteral("Start"));
+        return;
+    }
+    // Only helpers that know ask identities have this method; say so when an
+    // older one refuses it instead of waiting silently.
+    auto *watcher = new QDBusPendingCallWatcher(
+        usb.asyncCall(QStringLiteral("StartWithAskIdentity"), identity), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, identity](QDBusPendingCallWatcher *w) {
+        if (w->isError())
+            emit failed(QStringLiteral("the USB helper cannot use ask identity \"%1\": %2")
+                            .arg(identity, w->error().message()));
+        w->deleteLater();
+    });
 }
 
 void UsbGadgetClient::stop()

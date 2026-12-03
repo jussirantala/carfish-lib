@@ -12,6 +12,8 @@
 #include <QThread>
 #include <atomic>
 
+#include "carfish/system/usbaskidentity.h"
+
 namespace carfish {
 
 // Root-side wired Android Auto bring-up for a stock Sailfish OS.
@@ -23,7 +25,8 @@ namespace carfish {
 // sends AAP bytes. This helper:
 //
 //   1. stops usb-moded (it would rewrite the gadget back to charging/MTP),
-//   2. links the accessory function so the car's GET_PROTOCOL is answered,
+//   2. links the accessory function so the car's GET_PROTOCOL is answered
+//      (optionally showing a Google identity meanwhile, usbaskidentity.h),
 //   3. waits for AOA START (poll /dev/usb_accessory ioctls) for Android Auto,
 //   4. rebuilds the configfs gadget as 18d1:2d00 with a FunctionFS accessory
 //      interface (one vendor interface FF/FF/00, bulk IN ep1 + bulk OUT ep2),
@@ -39,6 +42,9 @@ public:
     // deviceUser: the account the unprivileged app runs as; it is given the
     // FunctionFS endpoint nodes once the accessory gadget is built.
     explicit UsbGadgetWorker(const QString &deviceUser, QObject *parent = nullptr);
+
+    // Identity shown to the car while waiting for AOA START; set before start().
+    void setAskIdentity(UsbAskIdentity identity) { m_askIdentity = identity; }
 
     void requestStop() { m_stop.store(true); }
     bool stopping() const { return m_stop.load(); }
@@ -69,6 +75,8 @@ private:
 
     // Ask phase: make the car's GET_PROTOCOL be answered.
     void linkAskAccessory(const QString &gadget, const QString &config, const QString &udc);
+    // Opt-in: show m_askIdentity instead of the phone's own (gadget unbound).
+    void showAskIdentity(const QString &gadget);
 
     // AOA START edge detection via /dev/usb_accessory ioctls.
     bool waitForStart(QString *model, QString *serial);
@@ -96,6 +104,9 @@ private:
     int m_ep0 = -1; // held open for the FunctionFS bind lifetime
     QByteArray m_savedVendor;
     QByteArray m_savedProduct;
+    UsbAskIdentity m_askIdentity = UsbAskIdentity::Native;
+    UsbGadgetIdentity m_savedAskIdentity; // the phone's own, put back by restore()
+    bool m_askIdentityShown = false;
     bool m_usbModedStopped = false;
     bool m_built = false;
     int m_uid = 0;
@@ -115,7 +126,8 @@ public:
     void setDeviceUser(const QString &user) { m_deviceUser = user; }
     QString deviceUser() const { return m_deviceUser; }
 
-    void start();
+    // askIdentity: what the car sees while we wait for AOA START (usbaskidentity.h).
+    void start(UsbAskIdentity askIdentity = UsbAskIdentity::Native);
     void stop();
 
 signals:
@@ -164,6 +176,8 @@ public:
 
 public slots:
     void Start();
+    // Start() with an ask identity by name: "native" or "google".
+    void StartWithAskIdentity(const QString &identity);
     void Stop();
 
 signals:

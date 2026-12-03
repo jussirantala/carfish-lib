@@ -343,8 +343,31 @@ void UsbGadgetWorker::linkAskAccessory(const QString &gadget, const QString &con
             emit log(QStringLiteral("usb: showing the car only the accessory interface (hid %1)")
                          .arg(hidden.join(QStringLiteral(", "))));
     }
+    if (m_askIdentity != UsbAskIdentity::Native)
+        showAskIdentity(gadget);
     if (setUdc(gadget, udc, "reconnect for AOA"))
         emit log(QStringLiteral("usb: reconnected to the car"));
+}
+
+void UsbGadgetWorker::showAskIdentity(const QString &gadget)
+{
+    // Some head units only send AOA to a Google vendor id (Volvo S60: nothing
+    // for MediaTek 0e8d, START within 1 s for 18d1:4ee1 "Google" / "Pixel 8"),
+    // and ignore a serial number that already had a failed session, hence a
+    // fresh one per attempt. Opt-in only: other cars keep the native identity.
+    // The vendor id decision in linkAskAccessory() was made on the native id,
+    // so the accessory function is still linked where the kernel needs it.
+    m_savedAskIdentity = readGadgetIdentity(gadget);
+    m_savedVendor = readFileRaw(gadget + QStringLiteral("/idVendor"));
+    m_savedProduct = readFileRaw(gadget + QStringLiteral("/idProduct"));
+    m_askIdentityShown = true;
+    const UsbGadgetIdentity shown = googleAskIdentity(freshAskSerialNumber());
+    if (!writeGadgetIdentity(gadget, shown))
+        emit log(QStringLiteral("usb: could not write all of the %1 ask identity")
+                     .arg(usbAskIdentityName(m_askIdentity)));
+    emit log(QStringLiteral("usb: showing the car %1:%2 \"%3\" / \"%4\", serial %5 (ask identity %6)")
+                 .arg(shown.vendorId, shown.productId, shown.manufacturer, shown.product,
+                      shown.serialNumber, usbAskIdentityName(m_askIdentity)));
 }
 
 static int ioctlStart(int fd)
@@ -636,8 +659,10 @@ bool UsbGadgetWorker::buildAccessoryGadget(const QString &gadget, const QString 
     // Snapshot identity for restore.
     // Never take our own 18d1:2d00 as "the original" (a quick retry did, and
     // restore then wrote 18d1 back for good); the vendor id is put back from
-    // nativeVendor() in restore() anyway.
-    if (!readTrim(gadget + QStringLiteral("/idProduct")).contains(QLatin1String("2d00"))) {
+    // nativeVendor() in restore() anyway. showAskIdentity() already saved the
+    // phone's own ids before showing another identity.
+    if (m_savedVendor.isEmpty()
+            && !readTrim(gadget + QStringLiteral("/idProduct")).contains(QLatin1String("2d00"))) {
         m_savedVendor = readFileRaw(gadget + QStringLiteral("/idVendor"));
         m_savedProduct = readFileRaw(gadget + QStringLiteral("/idProduct"));
     }
@@ -749,6 +774,15 @@ void UsbGadgetWorker::restore()
         writeFile(m_gadget + QStringLiteral("/idVendor"), m_savedVendor);
     if (!m_savedProduct.isEmpty())
         writeFile(m_gadget + QStringLiteral("/idProduct"), m_savedProduct);
+    if (m_askIdentityShown) {
+        const UsbGadgetIdentity &own = m_savedAskIdentity;
+        if (writeGadgetIdentity(m_gadget, own))
+            emit log(QStringLiteral("usb: put back the phone's USB identity %1:%2 \"%3\" / \"%4\"")
+                         .arg(own.vendorId, own.productId, own.manufacturer, own.product));
+        else
+            emit log(QStringLiteral("usb: could not put back all of the phone's USB identity"));
+        m_askIdentityShown = false;
+    }
     const QString fixed = restoreNativeVendor(m_gadget);
     if (!fixed.isEmpty())
         emit log(fixed);
@@ -932,7 +966,7 @@ UsbGadget::~UsbGadget()
         ::close(m_uevent);
 }
 
-void UsbGadget::start()
+void UsbGadget::start(UsbAskIdentity askIdentity)
 {
     if (m_worker && m_worker->isRunning())
         return;
@@ -954,6 +988,7 @@ void UsbGadget::start()
     }
     m_lastGadgetWork.restart();
     m_worker = new UsbGadgetWorker(m_deviceUser, this);
+    m_worker->setAskIdentity(askIdentity);
     connect(m_worker, &QThread::finished, this, [this] { m_lastGadgetWork.restart(); });
     connect(m_worker, &UsbGadgetWorker::log, this, &UsbGadget::log);
     connect(m_worker, &UsbGadgetWorker::startRequested, this, &UsbGadget::startRequested);
@@ -1123,6 +1158,16 @@ UsbGadgetAdaptor::UsbGadgetAdaptor(UsbGadget *usb)
 void UsbGadgetAdaptor::Start()
 {
     m_usb->start();
+}
+
+void UsbGadgetAdaptor::StartWithAskIdentity(const QString &identity)
+{
+    UsbAskIdentity askIdentity;
+    if (!parseUsbAskIdentity(identity, &askIdentity)) {
+        emit Failed(QStringLiteral("unknown USB ask identity \"%1\" (native or google)").arg(identity));
+        return;
+    }
+    m_usb->start(askIdentity);
 }
 
 void UsbGadgetAdaptor::Stop()
