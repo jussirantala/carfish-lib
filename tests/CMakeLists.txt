@@ -28,3 +28,11 @@ target_include_directories(test_session_handshake PRIVATE ${CARFISHLIB_PROTO_GEN
 target_link_libraries(test_session_handshake carfish::lib PkgConfig::CARFISHLIB_DEPS Qt5::Test)
 set_target_properties(test_session_handshake PROPERTIES AUTOMOC ON)
 add_test(NAME session_handshake COMMAND test_session_handshake)
+
+# The USB ask identity (system/usbaskidentity.h) against a fake configfs gadget.
+if(CARFISHLIB_SYSTEM)
+    add_executable(test_usbaskidentity test_usbaskidentity.cpp)
+    target_link_libraries(test_usbaskidentity carfish::system Qt5::Test)
+    set_target_properties(test_usbaskidentity PROPERTIES AUTOMOC ON)
+    add_test(NAME usbaskidentity COMMAND test_usbaskidentity)
+endif()
